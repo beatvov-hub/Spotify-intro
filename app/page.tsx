@@ -581,6 +581,32 @@ export default function Home() {
   const answeringRef = useRef(false);
   const playlistRequestRef = useRef(0);
   const pausePromiseRef = useRef<Promise<void>>(Promise.resolve());
+  const chimeContextRef = useRef<AudioContext | null>(null);
+
+  const playCorrectChime = useCallback(() => {
+    try {
+      const context = chimeContextRef.current ?? new AudioContext();
+      chimeContextRef.current = context;
+      if (context.state === "suspended") void context.resume().catch(() => undefined);
+      const start = context.currentTime + 0.02;
+      [659.25, 880, 1318.51].forEach((frequency, index) => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        const onset = start + index * 0.12;
+        oscillator.type = "sine";
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0, onset);
+        gain.gain.linearRampToValueAtTime(0.23, onset + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, onset + 0.4);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(onset);
+        oscillator.stop(onset + 0.42);
+      });
+    } catch (error) {
+      console.warn("正解チャイムを再生できませんでした", error);
+    }
+  }, []);
 
   useEffect(() => {
     try {
@@ -1198,6 +1224,8 @@ export default function Home() {
         return;
       }
       answeringRef.current = true;
+      const isCorrect = trackId === currentTrack.id;
+      if (isCorrect) playCorrectChime();
       setIsAnswering(true);
       setCanAnswer(false);
       clearPlaybackTimers();
@@ -1208,7 +1236,6 @@ export default function Home() {
       try {
         await stopPlayback().catch(() => undefined);
 
-        const isCorrect = trackId === currentTrack.id;
         const answeredMs = playStartedAtRef.current
           ? Date.now() - playStartedAtRef.current
           : introSeconds * 1000;
@@ -1233,13 +1260,15 @@ export default function Home() {
         setIsAnswering(false);
       }
     },
-    [answered, canAnswer, clearPlaybackTimers, introSeconds, round, stopPlayback]
+    [answered, canAnswer, clearPlaybackTimers, introSeconds, playCorrectChime, round, stopPlayback]
   );
 
   useEffect(() => {
     return () => {
       clearPlaybackTimers();
       playerRef.current?.disconnect();
+      void chimeContextRef.current?.close().catch(() => undefined);
+      chimeContextRef.current = null;
     };
   }, [clearPlaybackTimers]);
 
