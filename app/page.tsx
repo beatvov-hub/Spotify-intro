@@ -583,13 +583,14 @@ export default function Home() {
   const pausePromiseRef = useRef<Promise<void>>(Promise.resolve());
   const chimeContextRef = useRef<AudioContext | null>(null);
 
-  const playCorrectChime = useCallback(() => {
+  const playAnswerChime = useCallback((correctAnswer: boolean) => {
     try {
       const context = chimeContextRef.current ?? new AudioContext();
       chimeContextRef.current = context;
       if (context.state === "suspended") void context.resume().catch(() => undefined);
       const start = context.currentTime + 0.02;
-      [659.25, 880, 1318.51].forEach((frequency, index) => {
+      const notes = correctAnswer ? [659.25, 880, 1318.51] : [392, 293.66];
+      notes.forEach((frequency, index) => {
         const oscillator = context.createOscillator();
         const gain = context.createGain();
         const onset = start + index * 0.12;
@@ -604,7 +605,7 @@ export default function Home() {
         oscillator.stop(onset + 0.42);
       });
     } catch (error) {
-      console.warn("正解チャイムを再生できませんでした", error);
+      console.warn("回答音を再生できませんでした", error);
     }
   }, []);
 
@@ -1225,7 +1226,7 @@ export default function Home() {
       }
       answeringRef.current = true;
       const isCorrect = trackId === currentTrack.id;
-      if (isCorrect) playCorrectChime();
+      playAnswerChime(isCorrect);
       setIsAnswering(true);
       setCanAnswer(false);
       clearPlaybackTimers();
@@ -1260,7 +1261,7 @@ export default function Home() {
         setIsAnswering(false);
       }
     },
-    [answered, canAnswer, clearPlaybackTimers, introSeconds, playCorrectChime, round, stopPlayback]
+    [answered, canAnswer, clearPlaybackTimers, introSeconds, playAnswerChime, round, stopPlayback]
   );
 
   useEffect(() => {
