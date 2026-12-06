@@ -776,7 +776,7 @@ export default function Home() {
     setFlash(null);
     setStatus(
       tracks.length >= 4
-        ? "スコアをリセットしました。イントロ再生で再開できます。"
+         ? "スコアをリセットしました。現在のプレイリストで再開できます。"
         : "リセットしました。"
     );
   }, [clearPlaybackTimers, tracks]);
@@ -897,6 +897,21 @@ export default function Home() {
     setPlaylistDebugInfo(null);
     setLoading(true);
     setCanAnswer(false);
+    clearPlaybackTimers();
+    const player = playerRef.current;
+    if (player && isPlaying) {
+      pausePromiseRef.current = pausePromiseRef.current.then(() => player.pause()).catch(() => undefined);
+    }
+    setIsPlaying(false);
+    setCountdown(0);
+    setTracks([]);
+    setRound(null);
+    setPlaylistName("");
+    setLoadedPlaylistId("");
+    setSelectedTrackId(null);
+    setUsedTrackIds([]);
+    setScore(initialScore);
+    setStatus("プレイリストを読み込んでいます...");
 
     try {
       const fresh = await ensureFreshToken();
@@ -994,6 +1009,7 @@ export default function Home() {
     } catch (fetchError) {
       if (playlistRequestRef.current === requestId) {
         setAppError(createAppError(fetchError));
+        setStatus("読み込みに失敗しました。URLやSpotifyの権限を確認して、もう一度お試しください。");
       }
     } finally {
       if (playlistRequestRef.current === requestId) {
@@ -1001,7 +1017,7 @@ export default function Home() {
       }
       playlistLoadingRef.current = false;
     }
-  }, [ensureFreshToken, playlistInput]);
+  }, [clearPlaybackTimers, ensureFreshToken, isPlaying, playlistInput]);
 
   const stopPlayback = useCallback(async () => {
     const player = playerRef.current;
@@ -1443,7 +1459,7 @@ function ControlPanel({
             Spotify Login
           </button>
         )}
-        <button className="button danger" disabled={isBusy} onClick={onReset}>
+        <button className="button danger" disabled={isBusy} onClick={onReset} title="スコアと問題をリセット">
           Reset
         </button>
       </div>
@@ -1474,6 +1490,8 @@ function ControlPanel({
           <button className="button compact" disabled={!playlistInput.trim()} onClick={onSavePlaylist}>保存</button>
         </div>
         {savedPlaylists.length > 0 && (
+          <>
+          <span>保存済みプレイリスト</span>
           <ul className="saved-list" aria-label="保存済みプレイリスト">
             {savedPlaylists.map((entry) => (
               <li key={entry.id}>
@@ -1482,6 +1500,7 @@ function ControlPanel({
               </li>
             ))}
           </ul>
+          </>
         )}
       </div>
 
