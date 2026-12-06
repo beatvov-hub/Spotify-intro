@@ -564,6 +564,7 @@ export default function Home() {
   const [canAnswer, setCanAnswer] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [introSeconds, setIntroSeconds] = useState<number>(3);
+  const [volume, setVolume] = useState(30);
   const [status, setStatus] = useState("Spotifyにログインしてください。");
   const [appError, setAppError] = useState<AppError | null>(null);
   const [playlistDebugInfo, setPlaylistDebugInfo] =
@@ -581,6 +582,7 @@ export default function Home() {
   const answeringRef = useRef(false);
   const playlistRequestRef = useRef(0);
   const pausePromiseRef = useRef<Promise<void>>(Promise.resolve());
+  const volumeRef = useRef(30);
   const chimeContextRef = useRef<AudioContext | null>(null);
 
   const playAnswerChime = useCallback((correctAnswer: boolean) => {
@@ -597,7 +599,7 @@ export default function Home() {
         oscillator.type = "sine";
         oscillator.frequency.value = frequency;
         gain.gain.setValueAtTime(0, onset);
-        gain.gain.linearRampToValueAtTime(0.23, onset + 0.015);
+        gain.gain.linearRampToValueAtTime(Math.max(0.0001, 0.23 * volumeRef.current / 100), onset + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.001, onset + 0.4);
         oscillator.connect(gain);
         gain.connect(context.destination);
@@ -607,6 +609,30 @@ export default function Home() {
     } catch (error) {
       console.warn("回答音を再生できませんでした", error);
     }
+  }, []);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("intro_quiz_volume");
+      if (stored !== null && Number.isFinite(Number(stored))) {
+        const value = Math.max(0, Math.min(100, Number(stored)));
+        volumeRef.current = value;
+        setVolume(value);
+        void playerRef.current?.setVolume?.(value / 100).catch(() => undefined);
+      }
+    } catch {
+      // Volume remains available for this session if storage is unavailable.
+    }
+  }, []);
+
+  const changeVolume = useCallback((value: number) => {
+    const next = Math.max(0, Math.min(100, value));
+    volumeRef.current = next;
+    setVolume(next);
+    try { localStorage.setItem("intro_quiz_volume", String(next)); } catch {}
+    void playerRef.current?.setVolume?.(next / 100).catch((error) => {
+      console.warn("音量を変更できませんでした", error);
+    });
   }, []);
 
   useEffect(() => {
@@ -828,7 +854,7 @@ export default function Home() {
             if (fresh) callback(fresh.accessToken);
           }).catch((error) => setAppError(createAppError(error)));
         },
-        volume: 0.75
+        volume: volumeRef.current / 100
       });
 
       player.addListener("ready", ({ device_id }) => {
@@ -1066,7 +1092,7 @@ export default function Home() {
         await pausePromiseRef.current;
         const fresh = await ensureFreshToken();
         if (!fresh) throw new Error("Spotifyに再ログインしてください。");
-        await playerRef.current?.setVolume?.(0.85).catch(() => undefined);
+        await playerRef.current?.setVolume?.(volumeRef.current / 100).catch(() => undefined);
 
         await spotifyFetch<void>("/me/player", fresh.accessToken, {
           method: "PUT",
@@ -1305,6 +1331,8 @@ export default function Home() {
           trackCount={tracks.length}
           loading={loading}
           introSeconds={introSeconds}
+          volume={volume}
+          onVolume={changeVolume}
           score={score}
           averageAnswerMs={averageAnswerMs}
           status={status}
@@ -1365,6 +1393,8 @@ export default function Home() {
 }
 
 function ControlPanel({
+  volume,
+  onVolume,
   answerMode,
   onAnswerMode,
   modeLocked,
@@ -1397,6 +1427,8 @@ function ControlPanel({
   onStartRound,
   onReset
 }: {
+  volume: number;
+  onVolume: (value: number) => void;
   answerMode: AnswerMode;
   onAnswerMode: (mode: AnswerMode) => void;
   modeLocked: boolean;
@@ -1462,6 +1494,11 @@ function ControlPanel({
         <button className="button danger" disabled={isBusy} onClick={onReset} title="スコアと問題をリセット">
           Reset
         </button>
+      </div>
+
+      <div className="field volume-field">
+        <label htmlFor="quiz-volume">音量 <strong>{volume}%</strong></label>
+        <input id="quiz-volume" type="range" min="0" max="100" step="1" value={volume} onChange={(event) => onVolume(Number(event.target.value))} />
       </div>
 
       <div className="field">
