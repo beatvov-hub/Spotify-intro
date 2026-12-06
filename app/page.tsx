@@ -564,6 +564,7 @@ export default function Home() {
   const [canAnswer, setCanAnswer] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [introSeconds, setIntroSeconds] = useState<number>(3);
+  const introSecondsRef = useRef(3);
   const [volume, setVolume] = useState(30);
   const [status, setStatus] = useState("Spotifyにログインしてください。");
   const [appError, setAppError] = useState<AppError | null>(null);
@@ -584,6 +585,14 @@ export default function Home() {
   const pausePromiseRef = useRef<Promise<void>>(Promise.resolve());
   const volumeRef = useRef(30);
   const chimeContextRef = useRef<AudioContext | null>(null);
+
+  const changeIntroSeconds = useCallback((seconds: number) => {
+    introSecondsRef.current = seconds;
+    setIntroSeconds(seconds);
+    setStatus(isPlaying
+      ? `イントロを${seconds}秒に変更しました。`
+      : `次のイントロを${seconds}秒で再生します。`);
+  }, [isPlaying]);
 
   const playAnswerChime = useCallback((correctAnswer: boolean) => {
     try {
@@ -1137,10 +1146,11 @@ export default function Home() {
               if (playStartedAtRef.current === null) {
                 playStartedAtRef.current = Date.now() - state.position;
                 setIsPlaying(true);
-                setStatus(`${durationSeconds}秒イントロを再生中です。`);
+                setStatus(`${introSecondsRef.current}秒イントロを再生中です。`);
               }
-              setCountdown(Math.max(0, Math.ceil(durationSeconds - state.position / 1000)));
-              if (state.position >= durationSeconds * 1000) {
+              const currentDuration = introSecondsRef.current;
+              setCountdown(Math.max(0, Math.ceil(currentDuration - state.position / 1000)));
+              if (state.position >= currentDuration * 1000) {
                 clearPlaybackTimers();
                 setIsPlaybackBusy(true);
                 playbackBusyRef.current = true;
@@ -1353,7 +1363,7 @@ export default function Home() {
           onLogout={logout}
           onPlaylistInput={setPlaylistInput}
           onFetchPlaylist={() => void fetchPlaylist()}
-          onIntroSeconds={setIntroSeconds}
+          onIntroSeconds={changeIntroSeconds}
           onStartRound={startRound}
           onReset={resetGame}
           answerMode={answerMode}
