@@ -1075,17 +1075,6 @@ export default function Home() {
           }
         );
 
-        const deadline = Date.now() + 12000;
-        let playbackState = await playerRef.current?.getCurrentState();
-        while ((!playbackState || playbackState.paused || playbackState.track_window.current_track.uri !== track.uri) && Date.now() < deadline) {
-          await new Promise((resolve) => window.setTimeout(resolve, 150));
-          if (playbackSessionRef.current !== sessionId) return false;
-          playbackState = await playerRef.current?.getCurrentState();
-        }
-        if (!playbackState || playbackState.paused || playbackState.track_window.current_track.uri !== track.uri) {
-          throw new Error("Spotifyで再生開始を確認できませんでした。もう一度お試しください。");
-        }
-
         const start = Date.now();
         playStartedAtRef.current = start;
         setIsPlaying(true);
@@ -1113,10 +1102,10 @@ export default function Home() {
 
         countdownTimerRef.current = window.setInterval(() => {
           if (playbackSessionRef.current !== sessionId) return;
-          void playerRef.current?.getCurrentState().then((state) => {
-            if (playbackSessionRef.current !== sessionId || !state || state.track_window.current_track.uri !== track.uri) return;
-            setCountdown(Math.max(0, Math.ceil(durationSeconds - state.position / 1000)));
-            if (state.position >= durationSeconds * 1000) {
+          const elapsed = Date.now() - start;
+          setCountdown(Math.max(0, Math.ceil(durationSeconds - elapsed / 1000)));
+          const finish = () => {
+            if (playbackSessionRef.current !== sessionId) return;
               clearPlaybackTimers();
               setIsPlaybackBusy(true);
               playbackBusyRef.current = true;
@@ -1127,7 +1116,14 @@ export default function Home() {
                 setCountdown(0);
                 setStatus("曲名を選んでください。");
               });
-            }
+          };
+          if (elapsed >= durationSeconds * 1000 + 2000) {
+            finish();
+            return;
+          }
+          void playerRef.current?.getCurrentState().then((state) => {
+            if (playbackSessionRef.current !== sessionId || !state) return;
+            if (!state.paused && state.track_window.current_track.uri === track.uri && state.position >= durationSeconds * 1000) finish();
           }).catch((error) => console.warn("Playback state check failed", error));
         }, 120);
         return true;
@@ -1609,7 +1605,7 @@ function QuizStage({
           ) : null}
           <div className="stage-grid">
             <div className={`cover-stage ${answered ? "revealed" : "hidden-cover"}`}>
-              {coverUrl ? (
+              {answered && coverUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={coverUrl} alt={`${round.answer.album?.name ?? round.answer.name} cover`} />
               ) : (
