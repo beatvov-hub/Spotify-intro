@@ -249,9 +249,13 @@ input:focus {
 .button-row,
 .input-row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
 }
+
+.control-panel { grid-template-columns: minmax(0, 1fr); }
+.control-panel > *, .field, .input-row, .saved-list, .debug-card { min-width: 0; max-width: 100%; }
+.field > label { color: var(--muted); font-size: 0.86rem; font-weight: 800; }
 
 .button {
   display: inline-flex;

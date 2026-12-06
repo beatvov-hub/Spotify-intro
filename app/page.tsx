@@ -1452,10 +1452,11 @@ function ControlPanel({
         </button>
       </div>
 
-      <label className="field">
-        <span>Playlist URL / ID</span>
+      <div className="field">
+        <label htmlFor="playlist-url">Playlist URL / ID</label>
         <div className="input-row">
           <input
+            id="playlist-url"
             value={playlistInput}
             placeholder="open.spotify.com/playlist/..."
             onChange={(event) => onPlaylistInput(event.target.value)}
@@ -1468,7 +1469,7 @@ function ControlPanel({
             {loading ? "Loading..." : "Load"}
           </button>
         </div>
-      </label>
+      </div>
 
       <div className="field saved-playlists">
         <label htmlFor="saved-name">保存名（任意）</label>
@@ -1676,7 +1677,7 @@ function QuizStage({
             <form className="text-answer" onSubmit={(event) => { event.preventDefault(); if (textAnswer.trim()) onTextAnswer(textAnswer); }}>
               <label htmlFor="text-answer">曲名またはアーティスト名</label>
               <div className="text-answer-row">
-                <input id="text-answer" value={textAnswer} onChange={(event) => setTextAnswer(event.target.value)} disabled={answered || !canAnswer || loading || isNextLoading || isPlaybackBusy || isAnswering} placeholder="答えを入力" autoComplete="off" />
+                <input id="text-answer" value={textAnswer} onChange={(event) => setTextAnswer(event.target.value)} disabled={answered || loading || isNextLoading || isAnswering} placeholder="答えを入力" autoComplete="off" />
                 <button className="button primary" type="submit" disabled={!textAnswer.trim() || answered || !canAnswer || loading || isNextLoading || isPlaybackBusy || isAnswering}>回答</button>
               </div>
             </form>
