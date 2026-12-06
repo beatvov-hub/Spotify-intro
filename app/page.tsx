@@ -1214,8 +1214,6 @@ export default function Home() {
       const currentTrack = round?.answer;
       if (
         answeringRef.current ||
-        playbackBusyRef.current ||
-        nextLoadingRef.current ||
         playlistLoadingRef.current ||
         answered ||
         !round ||
@@ -1235,7 +1233,7 @@ export default function Home() {
       setCountdown(0);
 
       try {
-        await stopPlayback().catch(() => undefined);
+        void stopPlayback().catch((error) => console.warn("Spotify playback pause failed", error));
 
         const answeredMs = playStartedAtRef.current
           ? Date.now() - playStartedAtRef.current
@@ -1660,8 +1658,6 @@ function QuizStage({
                   className={className}
                   disabled={
                     loading ||
-                    isNextLoading ||
-                    isPlaybackBusy ||
                     isAnswering ||
                     answered ||
                     !canAnswer
@@ -1677,8 +1673,8 @@ function QuizStage({
             <form className="text-answer" onSubmit={(event) => { event.preventDefault(); if (textAnswer.trim()) onTextAnswer(textAnswer); }}>
               <label htmlFor="text-answer">曲名またはアーティスト名</label>
               <div className="text-answer-row">
-                <input id="text-answer" value={textAnswer} onChange={(event) => setTextAnswer(event.target.value)} disabled={answered || loading || isNextLoading || isAnswering} placeholder="答えを入力" autoComplete="off" />
-                <button className="button primary" type="submit" disabled={!textAnswer.trim() || answered || !canAnswer || loading || isNextLoading || isPlaybackBusy || isAnswering}>回答</button>
+                <input id="text-answer" value={textAnswer} onChange={(event) => setTextAnswer(event.target.value)} disabled={answered || loading || isAnswering} placeholder="答えを入力" autoComplete="off" />
+                <button className="button primary" type="submit" disabled={!textAnswer.trim() || answered || !canAnswer || loading || isAnswering}>回答</button>
               </div>
             </form>
           )}
