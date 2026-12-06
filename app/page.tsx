@@ -75,6 +75,12 @@ type QuizRound = {
   choices: SpotifyTrack[];
 };
 
+type AnswerMode = "choice" | "text";
+
+function normalizeAnswer(value: string) {
+  return value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("ja-JP");
+}
+
 type ScoreState = {
   correct: number;
   total: number;
@@ -542,10 +548,12 @@ export default function Home() {
   const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylist[]>([]);
   const [savedName, setSavedName] = useState("");
   const [playlistName, setPlaylistName] = useState("");
+  const [loadedPlaylistId, setLoadedPlaylistId] = useState("");
   const [tracks, setTracks] = useState<SpotifyTrack[]>([]);
   const [round, setRound] = useState<QuizRound | null>(null);
   const [usedTrackIds, setUsedTrackIds] = useState<string[]>([]);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
+  const [answerMode, setAnswerMode] = useState<AnswerMode>("choice");
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [sdkReady, setSdkReady] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -587,9 +595,10 @@ export default function Home() {
 
   const savePlaylist = useCallback(() => {
     const id = extractPlaylistId(playlistInput);
-    const name = savedName.trim();
-    if (!/^[A-Za-z0-9]+$/.test(id) || !name) {
-      setStatus("プレイリストURLまたはIDと保存名を入力してください。");
+    const existing = savedPlaylists.find((entry) => entry.id === id);
+    const name = savedName.trim() || existing?.name || (loadedPlaylistId === id ? playlistName : "") || `プレイリスト ${id.slice(-6)}`;
+    if (!/^[A-Za-z0-9]+$/.test(id)) {
+      setStatus("有効なプレイリストURLまたはIDを入力してください。");
       return;
     }
     const next = [...savedPlaylists.filter((entry) => entry.id !== id), { id, name }];
@@ -601,7 +610,7 @@ export default function Home() {
     } catch {
       setStatus("保存できませんでした。ブラウザの保存設定を確認してください。");
     }
-  }, [playlistInput, savedName, savedPlaylists]);
+  }, [playlistInput, savedName, savedPlaylists, loadedPlaylistId, playlistName]);
 
   const removeSavedPlaylist = useCallback((id: string) => {
     const next = savedPlaylists.filter((entry) => entry.id !== id);
@@ -699,6 +708,7 @@ export default function Home() {
     setRound(null);
     setUsedTrackIds([]);
     setPlaylistName("");
+    setLoadedPlaylistId("");
     setPlaylistDebugInfo(null);
     setSelectedTrackId(null);
     setCanAnswer(false);
@@ -934,6 +944,7 @@ export default function Home() {
       } catch {}
 
       setPlaylistName(name);
+      setLoadedPlaylistId(playlistId);
       setTracks(uniqueTracks);
       setSelectedTrackId(null);
       setCanAnswer(false);
@@ -1275,6 +1286,9 @@ export default function Home() {
           onIntroSeconds={setIntroSeconds}
           onStartRound={startRound}
           onReset={resetGame}
+          answerMode={answerMode}
+          onAnswerMode={setAnswerMode}
+          modeLocked={isPlaying || canAnswer || isPlaybackBusy || isNextLoading || isAnswering || loading}
         />
         <QuizStage
           loading={loading}
@@ -1293,6 +1307,14 @@ export default function Home() {
           score={score}
           averageAnswerMs={averageAnswerMs}
           onChoose={choose}
+          answerMode={answerMode}
+          onTextAnswer={(value) => {
+            if (!round || !normalizeAnswer(value)) return;
+            const answer = normalizeAnswer(value);
+            const matches = [round.answer.name, ...round.answer.artists.map((artist) => artist.name)]
+              .some((name) => normalizeAnswer(name) === answer);
+            void choose(matches ? round.answer.id : "__text_incorrect__");
+          }}
           onNextRound={nextRound}
         />
       </div>
@@ -1301,6 +1323,9 @@ export default function Home() {
 }
 
 function ControlPanel({
+  answerMode,
+  onAnswerMode,
+  modeLocked,
   token,
   sdkReady,
   deviceReady,
@@ -1330,6 +1355,9 @@ function ControlPanel({
   onStartRound,
   onReset
 }: {
+  answerMode: AnswerMode;
+  onAnswerMode: (mode: AnswerMode) => void;
+  modeLocked: boolean;
   token: StoredToken | null;
   sdkReady: boolean;
   deviceReady: boolean;
@@ -1413,10 +1441,10 @@ function ControlPanel({
       </label>
 
       <div className="field saved-playlists">
-        <label htmlFor="saved-name">保存名</label>
+        <label htmlFor="saved-name">保存名（任意）</label>
         <div className="input-row">
           <input id="saved-name" value={savedName} onChange={(event) => onSavedName(event.target.value)} placeholder="例：お気に入り" />
-          <button className="button compact" disabled={!playlistInput.trim() || !savedName.trim()} onClick={onSavePlaylist}>保存</button>
+          <button className="button compact" disabled={!playlistInput.trim()} onClick={onSavePlaylist}>保存</button>
         </div>
         {savedPlaylists.length > 0 && (
           <ul className="saved-list" aria-label="保存済みプレイリスト">
@@ -1428,6 +1456,14 @@ function ControlPanel({
             ))}
           </ul>
         )}
+      </div>
+
+      <div className="field">
+        <span>回答モード</span>
+        <div className="segment answer-mode" role="group" aria-label="回答モード">
+          <button type="button" className={answerMode === "choice" ? "active" : ""} aria-pressed={answerMode === "choice"} disabled={modeLocked} onClick={() => onAnswerMode("choice")}>4択</button>
+          <button type="button" className={answerMode === "text" ? "active" : ""} aria-pressed={answerMode === "text"} disabled={modeLocked} onClick={() => onAnswerMode("text")}>文字入力</button>
+        </div>
       </div>
 
       <div className="field">
@@ -1480,6 +1516,8 @@ function ControlPanel({
 }
 
 function QuizStage({
+  answerMode,
+  onTextAnswer,
   loading,
   round,
   tracks,
@@ -1498,6 +1536,8 @@ function QuizStage({
   onChoose,
   onNextRound
 }: {
+  answerMode: AnswerMode;
+  onTextAnswer: (value: string) => void;
   loading: boolean;
   round: QuizRound | null;
   tracks: SpotifyTrack[];
@@ -1516,6 +1556,8 @@ function QuizStage({
   onChoose: (trackId: string) => void;
   onNextRound: () => void;
 }) {
+  const [textAnswer, setTextAnswer] = useState("");
+  useEffect(() => { setTextAnswer(""); }, [round, answerMode]);
   const coverUrl = round?.answer.album?.images?.[0]?.url ?? "";
 
   return (
@@ -1558,7 +1600,7 @@ function QuizStage({
               <p className="lead">
                 {canAnswer
                   ? "ジャケットは回答まで封印中。耳だけでタイトルを掴んでください。"
-                  : "Play Introを押すと4択が解放されます。"}
+                  : "Play Introを押すと回答できます。"}
               </p>
 
               {answered ? (
@@ -1569,7 +1611,7 @@ function QuizStage({
             </div>
           </div>
 
-          <div className="choices">
+          {answerMode === "choice" ? <div className="choices">
             {round.choices.map((track, index) => {
               const isSelected = selectedTrackId === track.id;
               const isAnswer = round.answer.id === track.id;
@@ -1600,7 +1642,15 @@ function QuizStage({
                 </button>
               );
             })}
-          </div>
+          </div> : (
+            <form className="text-answer" onSubmit={(event) => { event.preventDefault(); if (textAnswer.trim()) onTextAnswer(textAnswer); }}>
+              <label htmlFor="text-answer">曲名またはアーティスト名</label>
+              <div className="text-answer-row">
+                <input id="text-answer" value={textAnswer} onChange={(event) => setTextAnswer(event.target.value)} disabled={answered || !canAnswer || loading || isNextLoading || isPlaybackBusy || isAnswering} placeholder="答えを入力" autoComplete="off" />
+                <button className="button primary" type="submit" disabled={!textAnswer.trim() || answered || !canAnswer || loading || isNextLoading || isPlaybackBusy || isAnswering}>回答</button>
+              </div>
+            </form>
+          )}
 
           {answered ? (
             <div className="answer-card">

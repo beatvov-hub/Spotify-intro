@@ -784,6 +784,53 @@ input:focus {
   margin-top: 26px;
 }
 
+.answer-mode { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.text-answer { display: grid; gap: 10px; margin-top: 26px; }
+.text-answer label { color: var(--muted); font-weight: 700; }
+.text-answer-row { display: flex; gap: 10px; }
+.text-answer-row input { flex: 1; }
+@media (max-width: 440px) {
+  .text-answer-row { flex-direction: column; }
+  .answer-mode { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Cleaner surfaces and stable grid sizing for the quiz workspace. */
+body { background: #090c0d; }
+.ambient { display: none; }
+.shell::before { opacity: 0.3; }
+.app-frame { grid-template-columns: minmax(280px, 350px) minmax(0, 1fr); gap: 16px; }
+.glass-card { border-radius: 8px; background: #121719; box-shadow: 0 16px 42px rgba(0, 0, 0, 0.24); backdrop-filter: none; }
+.control-panel { gap: 16px; padding: 22px; }
+.quiz-stage { padding: 24px; }
+.login-strip, .playlist-chip, .status-card, .error-card, .debug-card, .metric { border-radius: 8px; background: #1b2223; }
+.button, input, .segment, .segment button { border-radius: 6px; }
+.button.primary { background: #1ed760; box-shadow: none; }
+.button.pulse:not(:disabled) { animation: none; }
+.brand-mark { border-radius: 8px; background: #1ed760; box-shadow: none; }
+.score-grid { gap: 6px; }
+.metric { min-width: 0; min-height: 68px; }
+.metric strong { overflow-wrap: anywhere; }
+.cover-stage { border-radius: 8px; }
+.waveform, .choice, .answer-card, .choice-index { border-radius: 8px; }
+.choice { min-width: 0; }
+.question-zone { min-width: 0; }
+.question-zone h2 { font-size: 2.6rem; line-height: 1.15; }
+.empty-stage h2 { font-size: 2.2rem; line-height: 1.25; }
+.eyebrow, .next-loading { letter-spacing: 0; }
+.saved-list li { align-items: stretch; }
+.saved-load:focus-visible, .saved-delete:focus-visible, button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+@media (max-width: 980px) {
+  .app-frame { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .control-panel, .quiz-stage { padding: 16px; }
+  .question-zone h2 { font-size: 2rem; }
+  .empty-stage h2 { font-size: 1.7rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}
+
 .choice {
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr);
