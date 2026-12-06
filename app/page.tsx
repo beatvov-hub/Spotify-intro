@@ -1063,6 +1063,8 @@ export default function Home() {
           { method: "PUT" }
         ).catch(() => undefined);
 
+        const previousState = await playerRef.current?.getCurrentState().catch(() => null);
+        const previousUri = previousState?.track_window.current_track.uri;
         await spotifyFetch<void>(
           `/me/player/play?device_id=${encodeURIComponent(deviceId)}`,
           fresh.accessToken,
@@ -1075,57 +1077,57 @@ export default function Home() {
           }
         );
 
-        const start = Date.now();
-        playStartedAtRef.current = start;
+        const requestStarted = Date.now();
+        playStartedAtRef.current = null;
         setIsPlaying(true);
         setCanAnswer(true);
         setCountdown(durationSeconds);
-        setStatus(`${durationSeconds}秒イントロを再生中です。音が出ない場合はブラウザのタブ音量とSpotifyの再生デバイスを確認してください。`);
+        setStatus("曲を読み込んでいます...");
 
-        window.setTimeout(() => {
+        const monitor = async () => {
           if (playbackSessionRef.current !== sessionId) return;
-          void spotifyFetch<{
-            is_playing?: boolean;
-            device?: { id?: string; name?: string; volume_percent?: number };
-            item?: { name?: string };
-          }>("/me/player", fresh.accessToken)
-            .then((state) => {
-              console.log("[Spotify playback debug]", state);
-              if (!state?.is_playing) {
-                setStatus(
-                  "Spotifyへ再生指示は出しましたが、再生中状態を確認できません。ブラウザの音声許可、Spotify Premium、再生デバイスを確認してください。"
-                );
-              }
-            })
-            .catch((error) => console.warn("Playback state check failed", error));
-        }, 900);
-
-        countdownTimerRef.current = window.setInterval(() => {
-          if (playbackSessionRef.current !== sessionId) return;
-          const elapsed = Date.now() - start;
-          setCountdown(Math.max(0, Math.ceil(durationSeconds - elapsed / 1000)));
-          const finish = () => {
+          try {
+            const state = await playerRef.current?.getCurrentState();
             if (playbackSessionRef.current !== sessionId) return;
-              clearPlaybackTimers();
-              setIsPlaybackBusy(true);
-              playbackBusyRef.current = true;
-              void stopPlayback().catch((error) => setAppError(createAppError(error))).finally(() => {
-                playbackBusyRef.current = false;
-                setIsPlaybackBusy(false);
-                setIsPlaying(false);
-                setCountdown(0);
-                setStatus("曲名を選んでください。");
-              });
-          };
-          if (elapsed >= durationSeconds * 1000 + 2000) {
-            finish();
+            const currentUri = state?.track_window.current_track.uri;
+            const isCurrentTrack = currentUri === track.uri || Boolean(currentUri && currentUri !== previousUri);
+            if (state && !state.paused && isCurrentTrack) {
+              if (playStartedAtRef.current === null) {
+                playStartedAtRef.current = Date.now() - state.position;
+                setIsPlaying(true);
+                setStatus(`${durationSeconds}秒イントロを再生中です。`);
+              }
+              setCountdown(Math.max(0, Math.ceil(durationSeconds - state.position / 1000)));
+              if (state.position >= durationSeconds * 1000) {
+                clearPlaybackTimers();
+                setIsPlaybackBusy(true);
+                playbackBusyRef.current = true;
+                void stopPlayback().catch((error) => setAppError(createAppError(error))).finally(() => {
+                  playbackBusyRef.current = false;
+                  setIsPlaybackBusy(false);
+                  setIsPlaying(false);
+                  setCountdown(0);
+                  setStatus("曲名を選んでください。");
+                });
+                return;
+              }
+            }
+          } catch (error) {
+            console.warn("Playback state check failed", error);
+          }
+          if (playbackSessionRef.current === sessionId && playStartedAtRef.current === null && Date.now() - requestStarted > 15000) {
+            clearPlaybackTimers();
+            setIsPlaying(false);
+            setCanAnswer(false);
+            setStatus("再生を確認できませんでした。Play Introで再試行してください。");
+            void stopPlayback().catch(() => undefined);
             return;
           }
-          void playerRef.current?.getCurrentState().then((state) => {
-            if (playbackSessionRef.current !== sessionId || !state) return;
-            if (!state.paused && state.track_window.current_track.uri === track.uri && state.position >= durationSeconds * 1000) finish();
-          }).catch((error) => console.warn("Playback state check failed", error));
-        }, 120);
+          if (playbackSessionRef.current === sessionId) {
+            countdownTimerRef.current = window.setTimeout(monitor, 120);
+          }
+        };
+        countdownTimerRef.current = window.setTimeout(monitor, 120);
         return true;
       } catch (playError) {
         await stopPlayback().catch(() => undefined);
